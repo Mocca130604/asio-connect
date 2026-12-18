@@ -1,11 +1,14 @@
 //! Windows PC Audio Capture engine for SoundLink ASIO.
 //!
-//! Captures **All PC Audio** (YouTube in any browser, Spotify, VLC, Discord, etc.) via:
-//! - **VB-Cable (`CABLE Output`)** if installed (cleanest, zero speaker bleed), OR
-//! - **WASAPI System Loopback** (zero-install fallback capturing the default Windows playback device).
-//!
-//! Converts incoming audio to interleaved stereo `f32`, resamples automatically if sample rates
-//! differ from the ASIO sample rate, and pushes into the lock-free `pc_to_asio` shared ring buffer.
+//! Smart DAW-triggered Auto-Switch:
+//! - When no DAW is active (`driver_active == false`), Windows default playback stays
+//!   untouched on the user's physical soundcard (`DS-ORCA MK3`) so PC audio works normally.
+//! - The moment a DAW opens `SoundLink ASIO` (`driver_active == true`), `AutoPlaybackRouter`
+//!   automatically switches Windows default playback to a silent virtual sink
+//!   (`VB-Cable` or `Steam Streaming Speakers`), captures all PC Audio via WASAPI Loopback,
+//!   and streams it lock-free into the ASIO callback.
+//! - When the DAW closes (`driver_active == false`) or `SoundLink ASIO` exits,
+//!   Windows default playback is automatically restored to the original soundcard!
 
 pub mod auto_route;
 
@@ -15,7 +18,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use auto_route::AutoPlaybackRouter;
-use soundlink_core::{ChannelId, SharedMemoryHandle};
+use soundlink_core::SharedMemoryHandle;
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::{
     eCapture, eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDevice,
@@ -38,11 +41,12 @@ const SUBTYPE_IEEE_FLOAT: windows::core::GUID =
 /// Capture mode for the PC Audio channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaptureSource {
-    /// Automatically prefer VB-Cable (`CABLE Output`) if installed, else WASAPI System Loopback.
+    /// Automatically switch Windows default playback to VB-Cable / Steam Streaming Speakers
+    /// only while DAW/ASIO is active, and restore when DAW closes.
     AllPcAuto,
-    /// Capture from VB-Cable Output (`CABLE Output`).
+    /// Capture from VB-Cable Output (`CABLE Output`) whenever DAW/ASIO is active.
     VbCable,
-    /// Capture all Windows system audio via WASAPI System Loopback (no extra driver needed).
+    /// Capture all Windows system audio via WASAPI System Loopback while DAW/ASIO is active.
     SystemLoopback,
 }
 
@@ -56,7 +60,7 @@ impl CaptureSource {
     }
 }
 
-/// Active capture thread handle. Stops cleanly on drop.
+/// Active capture thread handle. Stops cleanly and restores Windows audio on drop.
 pub struct CaptureEngine {
     stop_flag: Arc<AtomicBool>,
     join_handle: Option<JoinHandle<()>>,
@@ -68,7 +72,8 @@ impl CaptureEngine {
     pub fn start(source: CaptureSource, shm: Arc<SharedMemoryHandle>) -> Self {
         let stop_flag = Arc::new(AtomicBool::new(false));
         let stop_clone = Arc::clone(&stop_flag);
-        let active_device_name = Arc::new(std::sync::Mutex::new(String::from("Initializing...")));
+        let active_device_name =
+            Arc::new(std::sync::Mutex::new(String::from("Standby (Waiting for DAW)")));
         let dev_name_clone = Arc::clone(&active_device_name);
         let last_error = Arc::new(std::sync::Mutex::new(None));
         let err_clone = Arc::clone(&last_error);
@@ -77,19 +82,11 @@ impl CaptureEngine {
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             }
-            let res = run_capture_loop(source, &shm, &stop_clone, &dev_name_clone);
+            run_auto_switch_supervisor(source, &shm, &stop_clone, &dev_name_clone, &err_clone);
             shm.block()
                 .control
                 .capture_active
                 .store(false, Ordering::Release);
-            if let Err(e) = res {
-                if let Ok(mut guard) = err_clone.lock() {
-                    *guard = Some(e);
-                }
-                if let Ok(mut name) = dev_name_clone.lock() {
-                    *name = String::from("Stopped");
-                }
-            }
             unsafe {
                 CoUninitialize();
             }
@@ -128,6 +125,48 @@ impl Drop for CaptureEngine {
     }
 }
 
+fn set_status(slot: &std::sync::Mutex<String>, msg: impl Into<String>) {
+    if let Ok(mut g) = slot.lock() {
+        *g = msg.into();
+    }
+}
+
+fn set_err(slot: &std::sync::Mutex<Option<String>>, err: Option<String>) {
+    if let Ok(mut g) = slot.lock() {
+        *g = err;
+    }
+}
+
+/// Supervises standby vs active DAW capture so Windows default playback is ONLY
+/// switched while a DAW/Amp Sim is actively using `SoundLink ASIO`.
+fn run_auto_switch_supervisor(
+    source: CaptureSource,
+    shm: &SharedMemoryHandle,
+    stop: &AtomicBool,
+    dev_name_out: &std::sync::Mutex<String>,
+    err_out: &std::sync::Mutex<Option<String>>,
+) {
+    let block = shm.block();
+
+    while !stop.load(Ordering::Acquire) {
+        if !block.control.driver_active.load(Ordering::Acquire) {
+            block.control.capture_active.store(false, Ordering::Release);
+            set_status(dev_name_out, "Standby — PC Audio normal (Open DAW to auto-route)");
+            thread::sleep(Duration::from_millis(30));
+            continue;
+        }
+
+        // DAW just activated SoundLink ASIO -> engage auto-route & capture until DAW stops!
+        set_err(err_out, None);
+        if let Err(e) = run_active_capture_session(source, shm, stop, dev_name_out) {
+            set_err(err_out, Some(e));
+            set_status(dev_name_out, "Capture error (retrying...)");
+            thread::sleep(Duration::from_millis(400));
+        }
+        block.control.capture_active.store(false, Ordering::Release);
+    }
+}
+
 unsafe fn get_device_friendly_name(dev: &IMMDevice) -> String {
     if let Ok(store) = dev.OpenPropertyStore(STGM_READ) {
         if let Ok(prop) = store.GetValue(&PKEY_Device_FriendlyName) {
@@ -157,7 +196,7 @@ unsafe fn find_vb_cable_device(enumerator: &IMMDeviceEnumerator) -> Option<(IMMD
     None
 }
 
-fn run_capture_loop(
+fn run_active_capture_session(
     source: CaptureSource,
     shm: &SharedMemoryHandle,
     stop: &AtomicBool,
@@ -168,18 +207,17 @@ fn run_capture_loop(
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
                 .map_err(|e| format!("IMMDeviceEnumerator failed: {e}"))?;
 
-        // Automatically switch Windows default playback away from physical USB soundcard
-        // (e.g. DS-ORCA MK3) to a silent virtual sink (VB-Cable or Steam Streaming Speakers)
-        // so YouTube keeps playing automatically while ASIO4ALL locks the soundcard!
-        // Restores original playback device automatically when `_auto_router` drops on exit.
-        let _auto_router = if matches!(source, CaptureSource::AllPcAuto | CaptureSource::SystemLoopback) {
-            Some(AutoPlaybackRouter::engage(&enumerator))
-        } else {
-            None
-        };
-        if _auto_router.is_some() {
-            thread::sleep(Duration::from_millis(120));
-        }
+        // Automatically switch Windows default playback away from physical soundcard
+        // to silent virtual sink (VB-Cable or Steam Streaming Speakers).
+        // Automatically restores original soundcard when `_auto_router` drops!
+        let _auto_router =
+            if matches!(source, CaptureSource::AllPcAuto | CaptureSource::SystemLoopback) {
+                let router = AutoPlaybackRouter::engage(&enumerator);
+                thread::sleep(Duration::from_millis(100));
+                Some(router)
+            } else {
+                None
+            };
 
         let (device, is_loopback, friendly_name) = match source {
             CaptureSource::VbCable => {
@@ -191,25 +229,23 @@ fn run_capture_loop(
                 let d = enumerator
                     .GetDefaultAudioEndpoint(eRender, eConsole)
                     .map_err(|e| format!("Default playback endpoint error: {e}"))?;
-                let n = format!("Loopback: {}", get_device_friendly_name(&d));
+                let n = format!("Auto-Routed: {}", get_device_friendly_name(&d));
                 (d, true, n)
             }
             CaptureSource::AllPcAuto => {
                 if let Some((d, n)) = find_vb_cable_device(&enumerator) {
-                    (d, false, n)
+                    (d, false, format!("Auto-Routed: {n}"))
                 } else {
                     let d = enumerator
                         .GetDefaultAudioEndpoint(eRender, eConsole)
                         .map_err(|e| format!("Default playback endpoint error: {e}"))?;
-                    let n = format!("Loopback: {}", get_device_friendly_name(&d));
+                    let n = format!("Auto-Routed: {}", get_device_friendly_name(&d));
                     (d, true, n)
                 }
             }
         };
 
-        if let Ok(mut g) = dev_name_out.lock() {
-            *g = friendly_name;
-        }
+        set_status(dev_name_out, friendly_name);
 
         let audio_client: IAudioClient = device
             .Activate(CLSCTX_ALL, None)
@@ -239,8 +275,7 @@ fn run_capture_loop(
             0
         };
 
-        // 20 ms buffer duration (in 100-ns units)
-        let hns_buffer_duration: i64 = 200_000;
+        let hns_buffer_duration: i64 = 200_000; // 20 ms
         let init_res = audio_client.Initialize(
             AUDCLNT_SHAREMODE_SHARED,
             flags,
@@ -261,19 +296,24 @@ fn run_capture_loop(
             .map_err(|e| format!("IAudioClient Start failed: {e}"))?;
 
         let block = shm.block();
+        block.pc_to_asio.flush();
         block.control.capture_active.store(true, Ordering::Release);
 
         let mut stereo_buf: Vec<f32> = Vec::with_capacity(4096);
         let mut resampled_buf: Vec<f32> = Vec::with_capacity(4096);
 
-        while !stop.load(Ordering::Acquire) {
+        // Stream PC audio while DAW is active; exit cleanly as soon as DAW stops or app closes!
+        while !stop.load(Ordering::Acquire) && block.control.driver_active.load(Ordering::Acquire) {
             let mut packet_len = capture_client.GetNextPacketSize().unwrap_or(0);
             if packet_len == 0 {
                 thread::sleep(Duration::from_millis(3));
                 continue;
             }
 
-            while packet_len > 0 && !stop.load(Ordering::Acquire) {
+            while packet_len > 0
+                && !stop.load(Ordering::Acquire)
+                && block.control.driver_active.load(Ordering::Acquire)
+            {
                 let mut data_ptr: *mut u8 = std::ptr::null_mut();
                 let mut num_frames: u32 = 0;
                 let mut buf_flags: u32 = 0;
@@ -299,7 +339,6 @@ fn run_capture_loop(
 
                 let _ = capture_client.ReleaseBuffer(num_frames);
 
-                // Resample on-the-fly if PC device sample rate differs from ASIO sample rate.
                 let dst_rate = block.control.sample_rate.load(Ordering::Relaxed).max(8_000);
                 let out_slice: &[f32] = if src_rate != dst_rate && !stereo_buf.is_empty() {
                     linear_resample_stereo(&stereo_buf, src_rate, dst_rate, &mut resampled_buf);
@@ -308,31 +347,14 @@ fn run_capture_loop(
                     &stereo_buf
                 };
 
-                // Push into shared ring buffer only if ASIO driver is actively consuming,
-                // otherwise keep ring flushed and still update PC Audio VU meters for UI preview!
-                if block.control.driver_active.load(Ordering::Relaxed) {
-                    let _ = block.pc_to_asio.push_interleaved(out_slice);
-                } else {
-                    block.pc_to_asio.flush();
-                    let gain = if block.control.is_muted(ChannelId::PcAudio) {
-                        0.0
-                    } else {
-                        block.control.gain(ChannelId::PcAudio)
-                    };
-                    let mut pk_l = 0.0_f32;
-                    let mut pk_r = 0.0_f32;
-                    for pair in out_slice.chunks_exact(2) {
-                        pk_l = pk_l.max((pair[0] * gain).abs());
-                        pk_r = pk_r.max((pair[1] * gain).abs());
-                    }
-                    block.control.update_peak(ChannelId::PcAudio, pk_l, pk_r);
-                }
+                let _ = block.pc_to_asio.push_interleaved(out_slice);
 
                 packet_len = capture_client.GetNextPacketSize().unwrap_or(0);
             }
         }
 
         let _ = audio_client.Stop();
+        // `_auto_router` drops here -> restores original Windows default playback device!
         Ok(())
     }
 }
