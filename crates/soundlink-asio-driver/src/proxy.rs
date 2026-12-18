@@ -326,10 +326,25 @@ unsafe extern "system" fn asio_init(this: *mut c_void, sys_handle: *mut c_void) 
         me.shm = SharedMemoryHandle::open_or_create().ok();
     }
 
+    // Signal `driver_active = true` BEFORE initializing ASIO4ALL so `soundlink-app`
+    // switches Windows default playback away from DS-ORCA MK3 FIRST, preventing
+    // Chrome/YouTube from getting killed by ASIO4ALL's exclusive device lock!
+    if let Some(ref shm) = me.shm {
+        let ctrl = &shm.block().control;
+        ctrl.driver_active.store(true, Ordering::Release);
+        for _ in 0..35 {
+            if ctrl.capture_active.load(Ordering::Acquire) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // Small grace period for Windows/Chrome to finish migrating off DS-ORCA MK3.
+        std::thread::sleep(std::time::Duration::from_millis(80));
+    }
+
     // Instantiate underlying ASIO4ALL v2 COM driver.
     if me.backend.is_null() {
         let mut raw_backend: *mut c_void = ptr::null_mut();
-        // Use CoCreateInstance requesting CLSID_ASIO4ALL_V2 as its own interface IID (ASIO convention).
         let hr = CoCreateInstance::<_, windows::core::IUnknown>(
             &CLSID_ASIO4ALL_V2,
             None,
@@ -347,11 +362,25 @@ unsafe extern "system" fn asio_init(this: *mut c_void, sys_handle: *mut c_void) 
                     me.backend = raw_backend as *mut IAsioRaw;
                 }
             }
-            Err(_) => return ASIO_FALSE,
+            Err(_) => {
+                if let Some(ref shm) = me.shm {
+                    shm.block()
+                        .control
+                        .driver_active
+                        .store(false, Ordering::Release);
+                }
+                return ASIO_FALSE;
+            }
         }
     }
 
     if me.backend.is_null() {
+        if let Some(ref shm) = me.shm {
+            shm.block()
+                .control
+                .driver_active
+                .store(false, Ordering::Release);
+        }
         return ASIO_FALSE;
     }
 
@@ -359,10 +388,6 @@ unsafe extern "system" fn asio_init(this: *mut c_void, sys_handle: *mut c_void) 
     let ok = ((*(*me.backend).vtbl).init)(me.backend as *mut c_void, sys_handle);
     if ok != ASIO_FALSE {
         if let Some(ref shm) = me.shm {
-            shm.block()
-                .control
-                .driver_active
-                .store(true, Ordering::Release);
             let mut sr = 48_000.0_f64;
             if ((*(*me.backend).vtbl).get_sample_rate)(me.backend as *mut c_void, &mut sr) == ASE_OK
             {
@@ -372,6 +397,11 @@ unsafe extern "system" fn asio_init(this: *mut c_void, sys_handle: *mut c_void) 
                     .store(sr.round() as u32, Ordering::Release);
             }
         }
+    } else if let Some(ref shm) = me.shm {
+        shm.block()
+            .control
+            .driver_active
+            .store(false, Ordering::Release);
     }
     ok
 }
