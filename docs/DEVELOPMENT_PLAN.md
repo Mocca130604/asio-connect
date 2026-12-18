@@ -33,23 +33,19 @@
 
 > **Interactive Prototype:** Buka [ui-reference.html](./ui-reference.html) di browser untuk mencoba fader interaktif, VU meter live, dropdown buffer size, dan tombol *1-Click Routing Presets*.
 
-### Prinsip Desain UI (Mengapa Lebih Mudah dari ASIO Link Pro)
+### Prinsip Desain UI (Clean & Minimalist Studio Utility)
 | Aspek | ASIO Link Pro (Lama) | SoundLink ASIO (Versi Kita) |
 | :--- | :--- | :--- |
-| **Routing Kabel** | Puluhan pin kecil (`ASIOVADPRO IN/OUT`, `HOST IN/OUT`) yang membingungkan | **3 node sumber → 3 node tujuan** dengan kabel bezier menyala + **1-Click Presets** |
-| **Kontrol Volume** | Tidak ada fader mixer visual yang jelas | **4 Channel Strip Studio** (*Guitar/DAW*, *YouTube/PC*, *Stream/OBS*, *Master Out*) lengkap dengan VU Meter stereo & angka dB |
-| **Info Latency** | Tersembunyi di menu pengaturan | **Status Pill Live** di header (`Dolphin Sound MK3 • 48.0 kHz • 128 smp • 2.7 ms LIVE`) |
+| **Routing** | Puluhan pin & kabel kecil 16×16 yang membingungkan | **Routing Matrix 3×3 bersih** (cukup klik centang Sumber × Tujuan) + **Segmented Presets** (`Guitar + YT`, `Record`, `Stream`) |
+| **Kontrol Volume** | Tidak ada fader mixer visual yang jelas | **4 Channel Strip Minimalis** (*Guitar/DAW*, *YouTube/PC*, *Stream Mix*, *Master*) dengan meter tipis & angka dB monospace |
+| **Info Hardware** | Tersembunyi di menu pengaturan | **Single-line Header** yang tenang (`Dolphin Sound MK3 / 48 kHz / 128 smp / 2.7 ms`) |
 | **Kompatibilitas Win 11** | Error `CM_PROB_UNSIGNED_DRIVER` jika *Memory Integrity* aktif | **100% User-Mode** — langsung jalan tanpa ubah pengaturan keamanan Windows |
 
-### Tema & Palet Warna (Dark Studio Aesthetic)
-- **Background:** `#0B0D12` → `#11151E` (Obsidian Slate)
-- **Card Surface:** `#171C26` dengan border halus `1px #232D3F`
-- **Channel Accents (Kode Warna Sinyal):**
-  - **Cyan (`#00E5FF`):** Jalur Gitar / DAW ASIO
-  - **Amber (`#FF8A3D`):** Jalur YouTube / PC Audio
-  - **Purple (`#A855F7`):** Jalur Stream / OBS Mix
-  - **Emerald (`#22C55E`):** Master Output & Status Aktif
-- **Tipografi:** `Inter` / `Segoe UI` untuk label UI, `JetBrains Mono` untuk nilai numerik (`dB`, `kHz`, `ms`, `XRuns`).
+### Tema & Palet Warna (Matte Neutral Minimalist — Tanpa Neon / Tanpa Glow)
+- **Background & Surface:** Matte neutral dark `#111113` (canvas), `#161619` (panel), border hairline `1px #232327` (tanpa gradient berlebihan, tanpa efek glow).
+- **Single Accent Color:** Warm studio orange `#F97316` khusus untuk elemen aktif (toggle routing & fader track), sisanya monokrom `#F4F4F5` / `#A1A1AA` / `#71717A`.
+- **Semantic Colors (Minimal):** Hijau `#22C55E` hanya untuk status perangkat aktif & meter Master; merah `#EF4444` hanya untuk Mute/Clip.
+- **Tipografi:** `Inter` / `Segoe UI` untuk label, `JetBrains Mono` (`tabular-nums`) untuk angka `dB`, `kHz`, `ms`, dan `XRuns`.
 
 ---
 

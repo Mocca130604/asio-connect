@@ -3,337 +3,399 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SoundLink ASIO — Interactive UI Reference</title>
+  <title>SoundLink ASIO — Minimalist UI Reference</title>
   <style>
     :root {
-      --bg: #0b0d12;
-      --panel: #141923;
-      --panel-2: #19202d;
-      --border: #252e40;
-      --text: #f1f5f9;
-      --muted: #8b9bb4;
-      --cyan: #00e5ff;
-      --amber: #ff8a3d;
-      --purple: #a855f7;
+      --bg: #0c0c0e;
+      --surface: #111113;
+      --card: #161619;
+      --card-elev: #1b1b1f;
+      --border: #232327;
+      --border-strong: #323238;
+      --text: #f4f4f5;
+      --muted: #71717a;
+      --sub: #a1a1aa;
+      --accent: #f97316;
       --green: #22c55e;
       --red: #ef4444;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: radial-gradient(circle at 20% 0%, #151c2c, var(--bg) 60%);
+      background: var(--bg);
       color: var(--text);
-      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      font-family: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
       min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: grid;
+      place-items: center;
       padding: 24px;
+      -webkit-font-smoothing: antialiased;
     }
-    .app {
+    .mono { font-family: "JetBrains Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .window {
       width: 100%;
-      max-width: 1220px;
-      background: #0e121a;
+      max-width: 1100px;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 10px;
       overflow: hidden;
-      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
     }
-    .header {
+    .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 22px;
-      background: #131824;
+      padding: 12px 20px;
+      background: #141417;
       border-bottom: 1px solid var(--border);
       gap: 16px;
       flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .logo {
-      width: 34px; height: 34px; border-radius: 9px;
-      background: rgba(0, 229, 255, 0.14);
-      border: 1px solid rgba(0, 229, 255, 0.45);
-      display: grid; place-items: center; color: var(--cyan); font-weight: 800;
+    .topbar-left { display: flex; align-items: center; gap: 14px; }
+    .brand { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
+    .brand .dot-brand { width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
+    .brand span { color: var(--muted); font-weight: 400; font-size: 12px; }
+    .divider { width: 1px; height: 18px; background: var(--border); }
+    .hw-info { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sub); }
+    .hw-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .hw-info strong { color: var(--text); font-weight: 500; }
+    .sep { color: #3f3f46; }
+    .segmented {
+      display: inline-flex;
+      background: #0c0c0e;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
     }
-    .brand h1 { font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
-    .brand h1 span { color: var(--cyan); font-size: 12px; letter-spacing: 1px; margin-left: 4px; }
-    .brand small { display: block; color: var(--muted); font-size: 11px; }
-    .status-pill {
-      display: flex; align-items: center; gap: 10px;
-      background: #0b0e15; border: 1px solid var(--border);
-      padding: 7px 14px; border-radius: 999px; font-size: 12px;
+    .segmented button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
     }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
-    .mono { font-family: "JetBrains Mono", Consolas, monospace; }
-    .latency-badge {
-      background: #052e16; color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.45);
-      padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 11px;
+    .segmented button.active { background: #27272a; color: var(--text); }
+    .segmented button:hover:not(.active) { color: var(--sub); }
+
+    .body {
+      display: grid;
+      grid-template-columns: 1fr 350px;
     }
-    .controls { display: flex; gap: 8px; }
-    select, button {
-      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 7px 11px; font-size: 12px; cursor: pointer;
-    }
-    button:hover, select:hover { border-color: #3b4b68; }
-    .main {
-      display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; padding: 20px;
-    }
-    @media (max-width: 960px) { .main { grid-template-columns: 1fr; } }
-    .section-title {
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--muted);
-      margin-bottom: 10px;
+    @media (max-width: 900px) { .body { grid-template-columns: 1fr; } }
+
+    .pane { padding: 20px; }
+    .pane + .pane { border-left: 1px solid var(--border); }
+    @media (max-width: 900px) { .pane + .pane { border-left: none; border-top: 1px solid var(--border); } }
+
+    .label {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 12px;
     }
     .mixer {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
     }
     .strip {
-      background: linear-gradient(180deg, #171d29, #121721);
-      border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px 12px; display: flex; flex-direction: column; align-items: center;
-      position: relative; overflow: hidden;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
-    .strip::before {
-      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3.5px;
-      background: var(--accent, var(--cyan));
+    .strip.master { background: #18181c; border-color: var(--border-strong); }
+    .strip-head { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .strip-head h3 { font-size: 12.5px; font-weight: 600; }
+    .strip-head small { font-size: 10.5px; color: var(--muted); display: block; margin-top: 2px; }
+
+    .fader-area {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      height: 230px;
     }
-    .strip h3 { font-size: 12.5px; font-weight: 700; margin-top: 2px; }
-    .tag {
-      margin-top: 6px; font-size: 10.5px; padding: 3px 8px; border-radius: 6px;
-      background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--muted);
-      text-align: center; width: 100%;
-    }
-    .meter-fader {
-      display: flex; align-items: center; justify-content: center; gap: 16px;
-      height: 240px; margin: 16px 0 12px; width: 100%;
-    }
-    .vu-pair { display: flex; gap: 4px; height: 220px; align-items: flex-end; }
-    .vu {
-      width: 10px; height: 100%; background: #0a0d13; border-radius: 5px;
+    .meters { display: flex; gap: 3px; height: 220px; }
+    .meter {
+      width: 5px; height: 100%; background: #0c0c0e; border-radius: 3px;
       overflow: hidden; display: flex; align-items: flex-end;
     }
-    .vu-fill {
-      width: 100%; height: 60%; border-radius: 5px;
-      background: linear-gradient(0deg, var(--accent-dark, #0284c7), var(--accent, var(--cyan)));
-      transition: height 80ms linear;
+    .meter-bar {
+      width: 100%; height: 40%; background: #d4d4d8; border-radius: 3px;
+      transition: height 75ms linear;
     }
+    .strip.master .meter-bar { background: var(--green); }
     input[type="range"].fader {
-      writing-mode: vertical-lr; direction: rtl;
-      height: 220px; width: 28px; accent-color: var(--accent, var(--cyan)); cursor: ns-resize;
+      writing-mode: vertical-lr;
+      direction: rtl;
+      height: 220px;
+      width: 24px;
+      accent-color: var(--accent);
+      cursor: ns-resize;
     }
-    .db {
-      width: 100%; text-align: center; background: #0b0e14; border: 1px solid var(--border);
-      border-radius: 6px; padding: 5px; font-size: 12px; font-weight: 700;
-      color: var(--accent, var(--cyan));
+    .strip.master input[type="range"].fader { accent-color: var(--text); }
+
+    .db-val { text-align: center; font-size: 12px; color: var(--text); }
+    .strip-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .strip-actions.single { grid-template-columns: 1fr; }
+    .btn {
+      background: #1e1e22;
+      border: 1px solid #2e2e34;
+      color: var(--sub);
+      border-radius: 5px;
+      padding: 5px 0;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
     }
-    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; margin-top: 10px; }
-    .btn-mute.active { background: #450a0a; border-color: var(--red); color: #fca5a5; }
-    .btn-solo.active { background: rgba(0,229,255,0.16); border-color: var(--cyan); color: var(--cyan); }
-    .routing-card {
-      background: linear-gradient(180deg, #171d29, #121721);
-      border: 1px solid var(--border); border-radius: 12px; padding: 14px;
-      display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    .btn:hover { border-color: #3f3f46; color: var(--text); }
+    .btn.muted { background: #271416; border-color: #7f1d1d; color: #fca5a5; }
+    .btn.solo { background: #291c11; border-color: #9a3412; color: #fdba74; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
     }
-    .routing-grid {
-      display: grid; grid-template-columns: 1fr 64px 1fr; align-items: center; gap: 6px;
+    .matrix { width: 100%; border-collapse: collapse; }
+    .matrix th {
+      font-size: 10px; font-weight: 600; color: var(--muted);
+      text-align: center; padding-bottom: 10px; border-bottom: 1px solid var(--border);
     }
-    .node-col { display: flex; flex-direction: column; gap: 12px; }
-    .node {
-      background: #0f1522; border: 1px solid var(--border); border-radius: 10px;
-      padding: 10px 12px; font-size: 12px; font-weight: 600;
+    .matrix th:first-child { text-align: left; }
+    .matrix td {
+      padding: 11px 4px;
+      border-bottom: 1px solid #1e1e22;
+      text-align: center;
+      vertical-align: middle;
     }
-    .node small { display: block; font-size: 10px; color: var(--muted); font-weight: 400; margin-top: 2px; }
-    .node.cyan { border-color: rgba(0, 229, 255, 0.55); }
-    .node.amber { border-color: rgba(255, 138, 61, 0.55); }
-    .node.green { border-color: rgba(34, 197, 94, 0.65); background: #071e13; }
-    .node.purple { border-color: rgba(168, 85, 247, 0.55); }
-    .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .preset-btn.active { background: #0c2d3d; border-color: var(--cyan); color: var(--cyan); font-weight: 700; }
-    .stats {
-      font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px;
-      border-top: 1px solid var(--border); padding-top: 10px;
+    .matrix tr:last-child td { border-bottom: none; padding-bottom: 2px; }
+    .matrix td:first-child { text-align: left; }
+    .src-name { font-size: 12px; font-weight: 500; color: var(--text); }
+    .src-sub { font-size: 10px; color: var(--muted); }
+    .cell-toggle {
+      width: 26px; height: 26px; border-radius: 5px;
+      border: 1px solid var(--border-strong); background: #111113;
+      color: transparent; cursor: pointer; font-size: 12px; font-weight: 700;
     }
-    .stats b { color: #4ade80; }
-    .footer {
-      padding: 11px 22px; background: #10141e; border-top: 1px solid var(--border);
-      display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);
+    .cell-toggle.on { background: var(--accent); border-color: var(--accent); color: #111113; }
+    .cell-na { color: #3f3f46; font-size: 12px; }
+
+    .engine-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 10px; font-size: 11.5px; color: var(--sub);
     }
+    .engine-row select {
+      background: #111113; color: var(--text); border: 1px solid var(--border-strong);
+      border-radius: 5px; padding: 5px 8px; font-size: 11.5px; width: 175px;
+    }
+    .engine-foot {
+      display: flex; justify-content: space-between;
+      border-top: 1px solid var(--border); padding-top: 10px; margin-top: 12px;
+      font-size: 11px; color: var(--muted);
+    }
+    .engine-foot span b { color: var(--text); font-weight: 500; }
+
+    .statusbar {
+      display: flex; justify-content: space-between;
+      padding: 9px 20px; border-top: 1px solid var(--border);
+      background: #131316; font-size: 11px; color: var(--muted);
+    }
+    .statusbar strong { color: var(--sub); font-weight: 500; }
   </style>
 </head>
 <body>
-  <div class="app">
-    <div class="header">
-      <div class="brand">
-        <div class="logo">SL</div>
-        <div>
-          <h1>SoundLink <span>ASIO</span></h1>
-          <small>Rust Low-Latency Audio Router · Interactive UI Prototype</small>
+  <div class="window">
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="brand"><span class="dot-brand"></span>SoundLink <span>ASIO</span></div>
+        <div class="divider"></div>
+        <div class="hw-info">
+          <span class="hw-dot"></span>
+          <strong>Dolphin Sound MK3</strong>
+          <span class="sep">/</span>
+          <span class="mono">48 kHz</span>
+          <span class="sep">/</span>
+          <span class="mono" id="bufText">128 smp</span>
+          <span class="sep">/</span>
+          <strong class="mono" id="latText">2.7 ms</strong>
         </div>
       </div>
-      <div class="status-pill">
-        <span class="dot"></span>
-        <strong>Dolphin Sound MK3</strong>
-        <span class="mono" style="color:#94a3b8">48.0 kHz</span>
-        <span class="mono" style="color:#94a3b8" id="bufLabel">128 smp</span>
-        <span class="latency-badge mono" id="latLabel">2.7 ms LIVE</span>
-      </div>
-      <div class="controls">
-        <select id="bufSelect" title="Buffer Size">
-          <option value="64">64 smp (1.3 ms)</option>
-          <option value="128" selected>128 smp (2.7 ms)</option>
-          <option value="256">256 smp (5.3 ms)</option>
-        </select>
-        <select id="ytSource" title="YouTube Capture Source">
-          <option>Chrome.exe (Loopback)</option>
-          <option>VB-Cable Input</option>
-          <option>Edge.exe (Loopback)</option>
-        </select>
+      <div class="segmented" id="presets">
+        <button class="active" data-preset="guitar-yt">Guitar + YT</button>
+        <button data-preset="record">Record</button>
+        <button data-preset="stream">Stream</button>
       </div>
     </div>
 
-    <div class="main">
-      <div>
-        <div class="section-title">
-          <span>STUDIO MIXER</span>
-          <span style="font-weight:500">Drag faders · Click Mute/Solo</span>
-        </div>
+    <div class="body">
+      <div class="pane">
+        <div class="label">MIXER</div>
         <div class="mixer" id="mixer"></div>
       </div>
 
-      <div>
-        <div class="section-title">
-          <span>VISUAL SIGNAL ROUTING</span>
-          <span style="color:var(--cyan)" id="presetName">Preset: Guitar + YouTube</span>
+      <div class="pane">
+        <div class="label">ROUTING MATRIX</div>
+        <div class="card" style="margin-bottom: 18px;">
+          <table class="matrix">
+            <thead>
+              <tr><th>SOURCE</th><th>DAW</th><th>PHONES</th><th>STREAM</th></tr>
+            </thead>
+            <tbody id="matrixBody"></tbody>
+          </table>
         </div>
-        <div class="routing-card">
-          <div class="routing-grid">
-            <div class="node-col">
-              <div class="node cyan">Guitar In 1<small>MK3 Hardware In</small></div>
-              <div class="node cyan">DAW / Amp Sim<small>ASIO Client 1–2</small></div>
-              <div class="node amber">YouTube / PC<small id="nodeYtSub">Chrome Loopback</small></div>
-            </div>
-            <svg viewBox="0 0 64 210" width="64" height="210" id="cables">
-              <path d="M0 30 C 32 30, 32 30, 64 30" fill="none" stroke="#00e5ff" stroke-width="3"/>
-              <path d="M0 105 C 32 105, 32 105, 64 105" fill="none" stroke="#00e5ff" stroke-width="3"/>
-              <path id="cableYtHp" d="M0 180 C 32 180, 32 112, 64 112" fill="none" stroke="#ff8a3d" stroke-width="3"/>
-              <path id="cableObs" d="M0 112 C 32 112, 32 180, 64 180" fill="none" stroke="#a855f7" stroke-width="2" stroke-dasharray="5 4" opacity="0.4"/>
-            </svg>
-            <div class="node-col">
-              <div class="node">DAW Input 1–2<small>To Amp Sim VST</small></div>
-              <div class="node green">Headphones MK3<small id="hpDesc">Guitar + YouTube Mix</small></div>
-              <div class="node purple">Stream / OBS<small id="obsDesc">Standby</small></div>
-            </div>
-          </div>
 
-          <div class="stats">
-            <div>Windows 11 Memory Integrity: <b>Compatible (100% User-Mode)</b></div>
-            <div>Active ASIO Client: <span style="color:#e2e8f0">Neural DSP / Guitar Rig (64-bit)</span></div>
-            <div>XRuns: <b class="mono">0</b> · Shared Memory IPC: <b>Connected</b></div>
+        <div class="label">ENGINE</div>
+        <div class="card">
+          <div class="engine-row">
+            <span>ASIO Backend</span>
+            <select><option>ASIO4ALL v2</option><option>WASAPI Exclusive</option></select>
           </div>
-
-          <div>
-            <div class="section-title" style="margin-bottom:8px"><span>1-CLICK ROUTING PRESETS</span></div>
-            <div class="presets">
-              <button class="preset-btn active" data-preset="guitar-yt">Guitar + YouTube</button>
-              <button class="preset-btn" data-preset="recording">Recording Only</button>
-              <button class="preset-btn" data-preset="stream">Live Stream OBS</button>
-            </div>
+          <div class="engine-row">
+            <span>PC Audio Source</span>
+            <select id="pcSource"><option>Chrome (Loopback)</option><option>VB-Cable Input</option><option>Edge (Loopback)</option></select>
+          </div>
+          <div class="engine-row" style="margin-bottom:0">
+            <span>Buffer Size</span>
+            <select id="bufSelect">
+              <option value="64">64 samples (1.3 ms)</option>
+              <option value="128" selected>128 samples (2.7 ms)</option>
+              <option value="256">256 samples (5.3 ms)</option>
+            </select>
+          </div>
+          <div class="engine-foot">
+            <span>XRuns <b class="mono">0</b></span>
+            <span>CPU <b class="mono">1.2%</b></span>
+            <span>User-Mode</span>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="footer">
-      <span>Driver: <strong style="color:#e2e8f0">SoundLink ASIO (COM DLL)</strong></span>
-      <span>Engine: Rust · Lock-Free RingBuffer · WASAPI / ASIO4ALL</span>
+    <div class="statusbar">
+      <span>Client: <strong>Neural DSP Archetype (64-bit)</strong></span>
+      <span class="mono">IPC Connected</span>
     </div>
   </div>
 
   <script>
     const channels = [
-      { id: 'guitar', name: 'GUITAR / DAW', tag: 'ASIO Host In 1–2', accent: '#00e5ff', dark: '#0284c7', val: 80, muted: false, solo: false },
-      { id: 'youtube', name: 'YOUTUBE / PC', tag: 'Loopback / Cable', accent: '#ff8a3d', dark: '#d97706', val: 65, muted: false, solo: false },
-      { id: 'stream', name: 'STREAM / OBS', tag: 'Virtual Mix Out', accent: '#a855f7', dark: '#7c3aed', val: 72, muted: true, solo: false },
-      { id: 'master', name: 'MASTER OUT', tag: 'MK3 Phones 1–2', accent: '#22c55e', dark: '#15803d', val: 82, muted: false, solo: false },
+      { id: 'guitar', name: 'Guitar / DAW', sub: 'ASIO In 1–2', val: 80, muted: false, solo: false },
+      { id: 'yt', name: 'YouTube / PC', sub: 'Chrome', val: 65, muted: false, solo: false },
+      { id: 'stream', name: 'Stream Mix', sub: 'OBS / Discord', val: 72, muted: true, solo: false },
+      { id: 'master', name: 'Master', sub: 'MK3 Out 1–2', val: 80, muted: false, solo: false, master: true, limiter: true }
     ];
 
-    function toDb(v) {
+    const routes = [
+      { name: 'Guitar In 1', sub: 'MK3 Input', daw: true, phones: false, stream: false },
+      { name: 'DAW / Amp Sim', sub: 'ASIO Client', daw: null, phones: true, stream: false },
+      { name: 'YouTube / PC', sub: 'Loopback', daw: false, phones: true, stream: false }
+    ];
+
+    function fmtDb(v) {
       if (v <= 0) return '-∞ dB';
       const db = (v - 80) * 0.45;
       return (db > 0 ? '+' : '') + db.toFixed(1) + ' dB';
     }
 
-    const mixerEl = document.getElementById('mixer');
     function renderMixer() {
-      mixerEl.innerHTML = channels.map((c, idx) => `
-        <div class="strip" style="--accent:${c.accent};--accent-dark:${c.dark}">
-          <h3>${c.name}</h3>
-          <div class="tag">${c.tag}</div>
-          <div class="meter-fader">
-            <div class="vu-pair">
-              <div class="vu"><div class="vu-fill" id="vuL-${idx}"></div></div>
-              <div class="vu"><div class="vu-fill" id="vuR-${idx}"></div></div>
+      document.getElementById('mixer').innerHTML = channels.map((c, i) => `
+        <div class="strip ${c.master ? 'master' : ''}">
+          <div class="strip-head"><h3>${c.name}</h3><small>${c.sub}</small></div>
+          <div class="fader-area">
+            <div class="meters">
+              <div class="meter"><div class="meter-bar" id="mL-${i}"></div></div>
+              <div class="meter"><div class="meter-bar" id="mR-${i}"></div></div>
             </div>
-            <input type="range" class="fader" min="0" max="100" value="${c.val}" data-idx="${idx}" />
+            <input type="range" class="fader" min="0" max="100" value="${c.val}" data-i="${i}" />
           </div>
-          <div class="db mono" id="db-${idx}">${toDb(c.val)}</div>
-          <div class="btn-row">
-            <button class="btn-mute ${c.muted ? 'active' : ''}" data-mute="${idx}">MUTE</button>
-            <button class="btn-solo ${c.solo ? 'active' : ''}" data-solo="${idx}">SOLO</button>
-          </div>
+          <div class="db-val mono" id="db-${i}">${fmtDb(c.val)}</div>
+          ${c.master ? `
+            <div class="strip-actions single">
+              <button class="btn" data-lim="1">Limiter: ${c.limiter ? 'On' : 'Off'}</button>
+            </div>` : `
+            <div class="strip-actions">
+              <button class="btn ${c.muted ? 'muted' : ''}" data-m="${i}">M</button>
+              <button class="btn ${c.solo ? 'solo' : ''}" data-s="${i}">S</button>
+            </div>`}
         </div>
       `).join('');
 
-      mixerEl.querySelectorAll('.fader').forEach(el => {
-        el.addEventListener('input', e => {
-          const i = +e.target.dataset.idx;
-          channels[i].val = +e.target.value;
-          document.getElementById(`db-${i}`).textContent = toDb(channels[i].val);
-        });
-      });
-      mixerEl.querySelectorAll('[data-mute]').forEach(el => {
-        el.addEventListener('click', () => { const i = +el.dataset.mute; channels[i].muted = !channels[i].muted; renderMixer(); });
-      });
-      mixerEl.querySelectorAll('[data-solo]').forEach(el => {
-        el.addEventListener('click', () => { const i = +el.dataset.solo; channels[i].solo = !channels[i].solo; renderMixer(); });
-      });
+      document.querySelectorAll('.fader').forEach(el => el.addEventListener('input', e => {
+        const i = +e.target.dataset.i;
+        channels[i].val = +e.target.value;
+        document.getElementById(`db-${i}`).textContent = fmtDb(channels[i].val);
+      }));
+      document.querySelectorAll('[data-m]').forEach(el => el.addEventListener('click', () => {
+        const i = +el.dataset.m; channels[i].muted = !channels[i].muted; renderMixer();
+      }));
+      document.querySelectorAll('[data-s]').forEach(el => el.addEventListener('click', () => {
+        const i = +el.dataset.s; channels[i].solo = !channels[i].solo; renderMixer();
+      }));
+      document.querySelectorAll('[data-lim]').forEach(el => el.addEventListener('click', () => {
+        channels[3].limiter = !channels[3].limiter; renderMixer();
+      }));
     }
+
+    function renderMatrix() {
+      document.getElementById('matrixBody').innerHTML = routes.map((r, ri) => `
+        <tr>
+          <td><div class="src-name">${r.name}</div><div class="src-sub">${r.sub}</div></td>
+          ${['daw', 'phones', 'stream'].map(k => r[k] === null
+            ? `<td><span class="cell-na">—</span></td>`
+            : `<td><button class="cell-toggle ${r[k] ? 'on' : ''}" data-r="${ri}" data-k="${k}">✓</button></td>`
+          ).join('')}
+        </tr>
+      `).join('');
+      document.querySelectorAll('.cell-toggle').forEach(b => b.addEventListener('click', () => {
+        const r = +b.dataset.r, k = b.dataset.k;
+        routes[r][k] = !routes[r][k];
+        renderMatrix();
+      }));
+    }
+
     renderMixer();
+    renderMatrix();
 
     setInterval(() => {
       channels.forEach((c, i) => {
         const active = !c.muted && c.val > 0;
-        const base = active ? Math.min(95, c.val * (0.65 + Math.random() * 0.35)) : 2;
-        const baseR = active ? Math.min(95, c.val * (0.62 + Math.random() * 0.36)) : 2;
-        const l = document.getElementById(`vuL-${i}`);
-        const r = document.getElementById(`vuR-${i}`);
-        if (l && r) { l.style.height = base + '%'; r.style.height = baseR + '%'; }
+        const l = active ? Math.min(92, c.val * (0.62 + Math.random() * 0.34)) : 2;
+        const r = active ? Math.min(92, c.val * (0.60 + Math.random() * 0.35)) : 2;
+        const elL = document.getElementById(`mL-${i}`), elR = document.getElementById(`mR-${i}`);
+        if (elL && elR) { elL.style.height = l + '%'; elR.style.height = r + '%'; }
       });
-    }, 110);
+    }, 100);
 
     document.getElementById('bufSelect').addEventListener('change', e => {
       const s = +e.target.value;
-      document.getElementById('bufLabel').textContent = `${s} smp`;
-      document.getElementById('latLabel').textContent = `${((s / 48000) * 1000).toFixed(1)} ms LIVE`;
+      document.getElementById('bufText').textContent = `${s} smp`;
+      document.getElementById('latText').textContent = `${((s / 48000) * 1000).toFixed(1)} ms`;
     });
-    document.getElementById('ytSource').addEventListener('change', e => {
-      document.getElementById('nodeYtSub').textContent = e.target.value;
+    document.getElementById('pcSource').addEventListener('change', e => {
+      channels[1].sub = e.target.value.split(' ')[0];
+      renderMixer();
     });
-    document.querySelectorAll('.preset-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const p = btn.dataset.preset;
-        document.getElementById('presetName').textContent = 'Preset: ' + btn.textContent;
-        document.getElementById('cableYtHp').style.opacity = p === 'recording' ? '0.12' : '1';
-        document.getElementById('cableObs').style.opacity = p === 'stream' ? '1' : '0.3';
-        document.getElementById('hpDesc').textContent = p === 'recording' ? 'Guitar Direct Only' : 'Guitar + YouTube Mix';
-        document.getElementById('obsDesc').textContent = p === 'stream' ? 'Streaming Active' : 'Standby';
-        channels[1].muted = (p === 'recording');
-        channels[2].muted = (p !== 'stream');
-        renderMixer();
-      });
-    });
+    document.querySelectorAll('#presets button').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('#presets button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const p = btn.dataset.preset;
+      routes[2].phones = (p !== 'record');
+      routes[1].stream = (p === 'stream');
+      routes[2].stream = (p === 'stream');
+      channels[1].muted = (p === 'record');
+      channels[2].muted = (p !== 'stream');
+      renderMixer();
+      renderMatrix();
+    }));
   </script>
 </body>
 </html>
