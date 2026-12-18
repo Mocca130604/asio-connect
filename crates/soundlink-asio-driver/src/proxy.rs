@@ -30,6 +30,10 @@ pub struct SoundLinkAsio {
     proxy_callbacks: AsioCallbacks,
 
     buffer_size: usize,
+    /// Tracks whether `process_mix` has already run for the current `bufferSwitch` cycle
+    /// (needed because DAWs like Guitar Rig call `ASIOOutputReady()` *inside* `bufferSwitch`!).
+    current_buffer_index: i32,
+    mixed_this_cycle: bool,
     /// Active output channel pairs: `(left_bufs, left_type, right_bufs, right_type)`.
     out_pairs: Vec<([*mut c_void; 2], i32, [*mut c_void; 2], i32)>,
 
@@ -88,6 +92,8 @@ impl SoundLinkAsio {
                 buffer_switch_time_info: Some(proxy_buffer_switch_time_info),
             },
             buffer_size: 0,
+            current_buffer_index: 0,
+            mixed_this_cycle: false,
             out_pairs: Vec::new(),
             daw_l: Vec::new(),
             daw_r: Vec::new(),
@@ -216,10 +222,15 @@ unsafe extern "C" fn proxy_buffer_switch(double_buffer_index: i32, direct_proces
         return;
     }
     let me = &mut *ptr;
+    me.current_buffer_index = double_buffer_index;
+    me.mixed_this_cycle = false;
     if let Some(cb) = me.host_callbacks.and_then(|c| c.buffer_switch) {
         cb(double_buffer_index, direct_process);
     }
-    me.process_mix(double_buffer_index);
+    if !me.mixed_this_cycle {
+        me.process_mix(double_buffer_index);
+        me.mixed_this_cycle = true;
+    }
 }
 
 unsafe extern "C" fn proxy_buffer_switch_time_info(
@@ -232,6 +243,8 @@ unsafe extern "C" fn proxy_buffer_switch_time_info(
         return params;
     }
     let me = &mut *ptr;
+    me.current_buffer_index = double_buffer_index;
+    me.mixed_this_cycle = false;
     let res = if let Some(cb) = me.host_callbacks.and_then(|c| c.buffer_switch_time_info) {
         cb(params, double_buffer_index, direct_process)
     } else if let Some(cb) = me.host_callbacks.and_then(|c| c.buffer_switch) {
@@ -240,7 +253,10 @@ unsafe extern "C" fn proxy_buffer_switch_time_info(
     } else {
         params
     };
-    me.process_mix(double_buffer_index);
+    if !me.mixed_this_cycle {
+        me.process_mix(double_buffer_index);
+        me.mixed_this_cycle = true;
+    }
     res
 }
 
@@ -686,9 +702,16 @@ unsafe extern "system" fn asio_future(
 }
 
 unsafe extern "system" fn asio_output_ready(this: *mut c_void) -> AsioError {
-    let me = &*(this as *const SoundLinkAsio);
+    let me = &mut *(this as *mut SoundLinkAsio);
     if me.backend.is_null() {
         return ASE_NOT_PRESENT;
+    }
+    // CRITICAL: DAWs like Guitar Rig 7 call `ASIOOutputReady()` *inside* `bufferSwitch`
+    // before returning! Mix PC Audio + apply faders BEFORE forwarding `output_ready()`
+    // to ASIO4ALL so ASIO4ALL sends the mixed buffer to the hardware!
+    if !me.mixed_this_cycle {
+        me.process_mix(me.current_buffer_index);
+        me.mixed_this_cycle = true;
     }
     ((*(*me.backend).vtbl).output_ready)(me.backend as *mut c_void)
 }
