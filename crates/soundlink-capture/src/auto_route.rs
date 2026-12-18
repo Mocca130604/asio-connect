@@ -100,13 +100,18 @@ unsafe fn get_friendly_name(dev: &IMMDevice) -> String {
 }
 
 fn is_virtual_sink_name(lower: &str) -> u8 {
-    // Higher score = better silent virtual sink for YouTube/PC audio
+    // Higher score = better loopback sink for YouTube/PC audio.
+    // Note: Steam Streaming Speakers is intentionally excluded because it attenuates/silences
+    // WASAPI Loopback when Steam Remote Play is not actively streaming.
     if lower.contains("cable input") || lower.contains("vb-audio") {
         100
-    } else if lower.contains("steam streaming speakers") {
-        90
-    } else if lower.contains("virtual") || lower.contains("voicemeeter") {
-        80
+    } else if lower.contains("voicemeeter") {
+        95
+    } else if lower.contains("amd high definition audio")
+        || lower.contains("nvidia high definition audio")
+        || lower.contains("display audio")
+    {
+        85
     } else {
         0
     }
