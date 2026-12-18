@@ -7,26 +7,27 @@
 //! Converts incoming audio to interleaved stereo `f32`, resamples automatically if sample rates
 //! differ from the ASIO sample rate, and pushes into the lock-free `pc_to_asio` shared ring buffer.
 
+pub mod auto_route;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use auto_route::AutoPlaybackRouter;
 use soundlink_core::{ChannelId, SharedMemoryHandle};
-use windows::core::Interface;
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::{
     eCapture, eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDevice,
     IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT,
     AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, DEVICE_STATE_ACTIVE,
-    WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
+    WAVEFORMATEXTENSIBLE,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
     COINIT_MULTITHREADED, STGM_READ,
 };
 
-const WAVE_FORMAT_PCM: u16 = 1;
 const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
 const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
 
@@ -166,6 +167,19 @@ fn run_capture_loop(
         let enumerator: IMMDeviceEnumerator =
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
                 .map_err(|e| format!("IMMDeviceEnumerator failed: {e}"))?;
+
+        // Automatically switch Windows default playback away from physical USB soundcard
+        // (e.g. DS-ORCA MK3) to a silent virtual sink (VB-Cable or Steam Streaming Speakers)
+        // so YouTube keeps playing automatically while ASIO4ALL locks the soundcard!
+        // Restores original playback device automatically when `_auto_router` drops on exit.
+        let _auto_router = if matches!(source, CaptureSource::AllPcAuto | CaptureSource::SystemLoopback) {
+            Some(AutoPlaybackRouter::engage(&enumerator))
+        } else {
+            None
+        };
+        if _auto_router.is_some() {
+            thread::sleep(Duration::from_millis(120));
+        }
 
         let (device, is_loopback, friendly_name) = match source {
             CaptureSource::VbCable => {

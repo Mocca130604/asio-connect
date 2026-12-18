@@ -30,10 +30,8 @@ pub struct SoundLinkAsio {
     proxy_callbacks: AsioCallbacks,
 
     buffer_size: usize,
-    out_l_bufs: [*mut c_void; 2],
-    out_r_bufs: [*mut c_void; 2],
-    out_l_type: i32,
-    out_r_type: i32,
+    /// Active output channel pairs: `(left_bufs, left_type, right_bufs, right_type)`.
+    out_pairs: Vec<([*mut c_void; 2], i32, [*mut c_void; 2], i32)>,
 
     // Pre-allocated scratch buffers (allocated in `create_buffers`, zero alloc in `bufferSwitch`).
     daw_l: Vec<f32>,
@@ -90,10 +88,7 @@ impl SoundLinkAsio {
                 buffer_switch_time_info: Some(proxy_buffer_switch_time_info),
             },
             buffer_size: 0,
-            out_l_bufs: [ptr::null_mut(); 2],
-            out_r_bufs: [ptr::null_mut(); 2],
-            out_l_type: ASIOST_INT32_LSB,
-            out_r_type: ASIOST_INT32_LSB,
+            out_pairs: Vec::new(),
             daw_l: Vec::new(),
             daw_r: Vec::new(),
             pc_l: Vec::new(),
@@ -118,19 +113,12 @@ impl SoundLinkAsio {
         let Some(ref shm) = self.shm else {
             return;
         };
-        let block = shm.block();
-
-        let out_l_ptr = self.out_l_bufs[idx];
-        let out_r_ptr = self.out_r_bufs[idx];
-        if out_l_ptr.is_null() && out_r_ptr.is_null() {
+        if self.out_pairs.is_empty() {
             return;
         }
+        let block = shm.block();
 
-        // 1. Read DAW's rendered output from ASIO backend buffers.
-        read_asio_samples_to_f32(out_l_ptr, self.out_l_type, &mut self.daw_l[..frames]);
-        read_asio_samples_to_f32(out_r_ptr, self.out_r_type, &mut self.daw_r[..frames]);
-
-        // 2. Pop PC Audio (YouTube / System / VB-Cable) from lock-free ring buffer.
+        // 1. Pop PC Audio (YouTube / System / VB-Cable) ONCE per callback.
         if block.pc_to_asio.available_read() >= frames {
             block
                 .pc_to_asio
@@ -140,23 +128,39 @@ impl SoundLinkAsio {
             self.pc_r[..frames].fill(0.0);
         }
 
-        // 3. Mix DAW + PC Audio -> Headphones + Stream Bus (with Soft Limiter + VU Peaks).
-        mix_stereo_buffers(
-            &block.control,
-            &self.daw_l[..frames],
-            &self.daw_r[..frames],
-            &self.pc_l[..frames],
-            &self.pc_r[..frames],
-            &mut self.mix_l[..frames],
-            &mut self.mix_r[..frames],
-            Some((&mut self.stream_l[..frames], &mut self.stream_r[..frames])),
-        );
+        // 2. Apply Guitar/DAW fader + mix PC Audio into EVERY active stereo output pair.
+        for (pair_idx, &(l_bufs, l_type, r_bufs, r_type)) in self.out_pairs.iter().enumerate() {
+            let out_l_ptr = l_bufs[idx];
+            let out_r_ptr = r_bufs[idx];
+            if out_l_ptr.is_null() && out_r_ptr.is_null() {
+                continue;
+            }
 
-        // 4. Write mixed output back to ASIO backend output buffers.
-        write_f32_to_asio_samples(&self.mix_l[..frames], self.out_l_type, out_l_ptr);
-        write_f32_to_asio_samples(&self.mix_r[..frames], self.out_r_type, out_r_ptr);
+            read_asio_samples_to_f32(out_l_ptr, l_type, &mut self.daw_l[..frames]);
+            read_asio_samples_to_f32(out_r_ptr, r_type, &mut self.daw_r[..frames]);
 
-        // 5. Push stream mix to `asio_to_stream` if OBS/Stream bus is unmuted.
+            let stream_opt = if pair_idx == 0 {
+                Some((&mut self.stream_l[..frames], &mut self.stream_r[..frames]))
+            } else {
+                None
+            };
+
+            mix_stereo_buffers(
+                &block.control,
+                &self.daw_l[..frames],
+                &self.daw_r[..frames],
+                &self.pc_l[..frames],
+                &self.pc_r[..frames],
+                &mut self.mix_l[..frames],
+                &mut self.mix_r[..frames],
+                stream_opt,
+            );
+
+            write_f32_to_asio_samples(&self.mix_l[..frames], l_type, out_l_ptr);
+            write_f32_to_asio_samples(&self.mix_r[..frames], r_type, out_r_ptr);
+        }
+
+        // 3. Push stream mix to `asio_to_stream` if OBS/Stream bus is unmuted.
         if !block.control.is_muted(soundlink_core::ChannelId::StreamMix) {
             for i in 0..frames {
                 self.stream_interleaved[i * 2] = self.stream_l[i];
@@ -565,15 +569,16 @@ unsafe extern "system" fn asio_create_buffers(
         return err;
     }
 
-    // Record output channels 0 & 1 buffer pointers and native sample types.
+    // Record ALL active output channel pairs (so even if DS-ORCA MK3 is channels 2-3 or 4-5,
+    // the Guitar/DAW fader and YouTube mix are always applied to it).
     let frames = buffer_size as usize;
     me.buffer_size = frames;
-    me.out_l_bufs = [ptr::null_mut(); 2];
-    me.out_r_bufs = [ptr::null_mut(); 2];
+    me.out_pairs.clear();
 
     let infos = std::slice::from_raw_parts(buffer_infos, num_channels as usize);
+    let mut outputs: Vec<([*mut c_void; 2], i32)> = Vec::new();
     for info in infos {
-        if info.is_input == ASIO_FALSE && (info.channel_num == 0 || info.channel_num == 1) {
+        if info.is_input == ASIO_FALSE {
             let mut ch_info = AsioChannelInfo {
                 channel: info.channel_num,
                 is_input: ASIO_FALSE,
@@ -586,14 +591,17 @@ unsafe extern "system" fn asio_create_buffers(
                 me.backend as *mut c_void,
                 &mut ch_info,
             );
-            if info.channel_num == 0 {
-                me.out_l_bufs = info.buffers;
-                me.out_l_type = ch_info.sample_type;
-            } else {
-                me.out_r_bufs = info.buffers;
-                me.out_r_type = ch_info.sample_type;
-            }
+            outputs.push((info.buffers, ch_info.sample_type));
         }
+    }
+    for pair in outputs.chunks(2) {
+        let (lb, lt) = pair[0];
+        let (rb, rt) = if pair.len() > 1 {
+            pair[1]
+        } else {
+            ([ptr::null_mut(); 2], lt)
+        };
+        me.out_pairs.push((lb, lt, rb, rt));
     }
 
     // Pre-allocate scratch buffers so `bufferSwitch` is 100% allocation-free.
@@ -623,8 +631,7 @@ unsafe extern "system" fn asio_dispose_buffers(this: *mut c_void) -> AsioError {
         return ASE_NOT_PRESENT;
     }
     me.buffer_size = 0;
-    me.out_l_bufs = [ptr::null_mut(); 2];
-    me.out_r_bufs = [ptr::null_mut(); 2];
+    me.out_pairs.clear();
     ((*(*me.backend).vtbl).dispose_buffers)(me.backend as *mut c_void)
 }
 
