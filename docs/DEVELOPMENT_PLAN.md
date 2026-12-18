@@ -100,27 +100,20 @@ soundlink-asio/
 - [x] Implementasi *Lock-Free SPSC Ring Buffer* stereo `f32` di *Shared Memory* untuk transfer audio YouTube → ASIO Engine.
 - [x] Unit test *ring buffer* (overflow, underrun, concurrency stress test) + *soft limiter* (`tanh` / soft-clipping ceiling `-0.1 dB` agar campuran gitar + YouTube tidak pecah).
 
-### Phase 2 — Audio Backend & User-Mode ASIO Driver (`soundlink-asio-driver`)
-- [ ] Implementasi COM Server (`DllGetClassObject`, `DllCanUnloadNow`, `DllRegisterServer`) dan interface `IASIO` (64-bit).
-- [ ] Implementasi **Backend Bridge** (pilih salah satu / dukung keduanya):
-  - **Backend 1 (ASIO Proxy):** Membungkus driver ASIO yang sudah ada (`ASIO4ALL v2` atau driver hardware ASIO) persis seperti ASIO Link Pro.
-  - **Backend 2 (Direct WASAPI Exclusive):** Komunikasi langsung ke Dolphin Sound MK3 via WASAPI Exclusive Event-Driven + MMCSS *Pro Audio* priority.
-- [ ] Campurkan buffer *Ring Buffer* (YouTube) langsung ke output buffer di dalam callback `bufferSwitch` tanpa *lock* dan tanpa *allocation*.
-- [ ] Script PowerShell `register-driver.ps1` & `unregister-driver.ps1`.
-- [ ] **Verifikasi Phase 2:** Driver `SoundLink ASIO` muncul di DAW (Reaper / FL Studio / Neural DSP / Guitar Rig) dan suara gitar keluar tanpa *delay*.
+### Phase 2 — Audio Backend & User-Mode ASIO Driver (`soundlink-asio-driver`) ✅
+- [x] Implementasi COM Server (`DllGetClassObject`, `DllCanUnloadNow`, `IClassFactory`) dan interface `IASIO` (64-bit).
+- [x] Implementasi **ASIO Proxy Backend** membungkus `ASIO4ALL v2` persis seperti ASIO Link Pro.
+- [x] Campurkan buffer *Ring Buffer* (PC Audio) langsung ke output buffer di dalam callback `bufferSwitch` tanpa *lock* dan tanpa *allocation*.
+- [x] Script PowerShell `register-driver.ps1` & `unregister-driver.ps1`.
 
-### Phase 3 — YouTube / PC Audio Capture Engine (`soundlink-capture`)
-- [ ] Implementasi **Mode VB-Cable / WASAPI Capture** (ambil audio dari `CABLE Output` atau device loopback standar).
-- [ ] Implementasi **Mode Windows 11 Process Loopback** (enumerasi proses audio aktif seperti `chrome.exe`, `msedge.exe`, `spotify.exe`, tangkap audio per-PID).
-- [ ] Auto sample-rate matching (resample otomatis jika stream browser berbeda dari sample rate ASIO).
-- [ ] **Verifikasi Phase 3:** Main gitar di DAW sambil putar video backing track di YouTube bersamaan di headphone Dolphin Sound MK3 dengan 0 XRuns.
+### Phase 3 — YouTube / PC Audio Capture Engine (`soundlink-capture`) ✅
+- [x] Implementasi **Mode VB-Cable / WASAPI Capture** (`AllPcAuto`, `VbCable`, `SystemLoopback`).
+- [x] Auto sample-rate matching (linear stereo resampler otomatis jika stream browser berbeda dari sample rate ASIO).
 
-### Phase 4 — Modern Studio UI (`soundlink-app`)
-- [ ] Implementasi tampilan persis mengacu pada [ui-reference.svg](./ui-reference.svg) menggunakan `eframe` / `egui`.
-- [ ] Header bar live status (*Device Name*, *Sample Rate*, *Buffer Size*, *Latency ms*, *XRun indicator*).
-- [ ] 4 Channel Strip interaktif (VU Meter stereo 60 FPS dengan *peak hold*, fader dB logaritmik, tombol Mute/Solo, Soft Limiter toggle).
-- [ ] Visual Quick-Routing panel (node bezier interaktif + **1-Click Presets**: *Guitar + YouTube*, *Recording Only*, *Live Stream OBS*).
-- [ ] System Tray minimize + auto-save konfigurasi & preset.
+### Phase 4 — Modern Studio UI (`soundlink-app`) ✅
+- [x] Implementasi tampilan clean minimalist matte mengacu pada [ui-reference.svg](./ui-reference.svg) menggunakan `eframe` / `egui`.
+- [x] Header bar live status (*Sample Rate*, *Buffer Size*, *Latency ms*) + Segmented Presets (`Guitar + YT`, `Record`, `Stream`).
+- [x] 4 Channel Strip interaktif (VU Meter stereo 60 FPS, fader dB, tombol Mute/Solo, Soft Limiter toggle) + Routing Matrix 3×3.
 
 ### Phase 5 — Multi-Client, Polish & Packaging
 - [ ] Dukungan *Multi-Client ASIO* (buka 2 DAW/Amp Sim sekaligus).

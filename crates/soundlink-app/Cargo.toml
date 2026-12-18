@@ -7,3 +7,4 @@ license.workspace = true
 [dependencies]
 soundlink-core = { workspace = true }
 soundlink-capture = { path = "../soundlink-capture" }
+eframe = { workspace = true }
