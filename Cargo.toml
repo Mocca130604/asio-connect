@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/soundlink-core",
+    "crates/soundlink-capture",
+    "crates/soundlink-asio-driver",
+    "crates/soundlink-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Firdaus Mochamad <medioid13@gmail.com>"]
+repository = "https://github.com/soundlink-asio/soundlink-asio"
+
+[workspace.dependencies]
+soundlink-core = { path = "crates/soundlink-core" }
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Memory",
+    "Win32_System_Com",
+    "Win32_System_Threading",
+    "Win32_Media_Audio",
+] }

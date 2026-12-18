@@ -14,9 +14,10 @@
 ### Tujuan Utama (Goals)
 - **Zero-Delay Guitar Path:** Jalur input gitar → DAW/Amp Sim → Output headphone tetap berjalan di dalam *real-time ASIO callback* (target buffer 64–128 samples, ~1.3–2.7 ms @ 48 kHz).
 - **100% User-Mode (Aman di Windows 11):** Tidak memerlukan *kernel driver* `.sys` buatan sendiri. Tetap bekerja mulus saat *Memory Integrity* aktif.
-- **Dual Capture Mode untuk YouTube/PC:**
-  - **Mode A (Zero-Install):** Windows 11 **Application Process Loopback API** (tangkap audio langsung dari `chrome.exe` / `msedge.exe` / `firefox.exe` / `spotify.exe`).
-  - **Mode B (Studio Clean):** Integrasi mulus dengan **VB-Cable** (*WHQL-signed* resmi Microsoft) untuk routing bebas bocor ke speaker laptop.
+- **Capture Mode Fleksibel untuk PC Audio (Default: `All PC Audio`):**
+  - **Default — `All PC Audio (VB-Cable)`:** Integrasi otomatis dengan **VB-Cable** (*WHQL-signed* resmi Microsoft) agar **seluruh suara PC** (YouTube di browser apa pun, Spotify, VLC, dll.) masuk ke headphone tanpa bocor ke speaker laptop dan tanpa perlu pilih aplikasi satu per satu.
+  - **Fallback Zero-Install — `All PC Audio (System Loopback)`:** Menangkap seluruh audio sistem Windows lewat WASAPI Loopback standar tanpa install driver tambahan.
+  - **Opsional — Per-Application Loopback:** Filter khusus 1 aplikasi (misal hanya `chrome.exe` atau `spotify.exe`) lewat Windows 11 Application Process Loopback API.
 - **UI Modern & 1-Click Presets:** Mixer bergaya studio modern (VU meter real-time, fader dB, Mute/Solo) + visual routing sederhana + preset 1 klik (*Guitar + YouTube*, *Recording Only*, *Live Stream OBS*).
 
 ### Non-Goals (Di Luar Scope v1.0)
@@ -93,11 +94,11 @@ soundlink-asio/
 
 ## 4. Roadmap & Tahapan Pengembangan (Phased Plan)
 
-### Phase 1 — Foundation & Shared Memory Core (`soundlink-core`)
-- [ ] Inisialisasi Cargo Workspace & struktur crate.
-- [ ] Implementasi struktur *Shared Memory IPC* (`ControlBlock`: gain fader, mute/solo, VU peak meter atomic, routing bitmask, status latency & XRun counter).
-- [ ] Implementasi *Lock-Free SPSC Ring Buffer* stereo `f32` di *Shared Memory* untuk transfer audio YouTube → ASIO Engine.
-- [ ] Unit test *ring buffer* (overflow, underrun, concurrency stress test) + *soft limiter* (`tanh` / soft-clipping agar campuran gitar + YouTube tidak pecah).
+### Phase 1 — Foundation & Shared Memory Core (`soundlink-core`) ✅
+- [x] Inisialisasi Cargo Workspace & struktur crate.
+- [x] Implementasi struktur *Shared Memory IPC* (`ControlBlock`: gain fader, mute/solo, VU peak meter atomic, routing bitmask, status latency & XRun counter).
+- [x] Implementasi *Lock-Free SPSC Ring Buffer* stereo `f32` di *Shared Memory* untuk transfer audio YouTube → ASIO Engine.
+- [x] Unit test *ring buffer* (overflow, underrun, concurrency stress test) + *soft limiter* (`tanh` / soft-clipping ceiling `-0.1 dB` agar campuran gitar + YouTube tidak pecah).
 
 ### Phase 2 — Audio Backend & User-Mode ASIO Driver (`soundlink-asio-driver`)
 - [ ] Implementasi COM Server (`DllGetClassObject`, `DllCanUnloadNow`, `DllRegisterServer`) dan interface `IASIO` (64-bit).

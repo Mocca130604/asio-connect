@@ -1,0 +1,9 @@
+[package]
+name = "soundlink-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+soundlink-core = { workspace = true }
+soundlink-capture = { path = "../soundlink-capture" }

@@ -261,7 +261,12 @@
           </div>
           <div class="engine-row">
             <span>PC Audio Source</span>
-            <select id="pcSource"><option>Chrome (Loopback)</option><option>VB-Cable Input</option><option>Edge (Loopback)</option></select>
+            <select id="pcSource">
+              <option>All PC Audio (Auto)</option>
+              <option>All PC Audio (VB-Cable)</option>
+              <option>All PC Audio (System Loopback)</option>
+              <option>Chrome Only (Process Loopback)</option>
+            </select>
           </div>
           <div class="engine-row" style="margin-bottom:0">
             <span>Buffer Size</span>
@@ -289,7 +294,7 @@
   <script>
     const channels = [
       { id: 'guitar', name: 'Guitar / DAW', sub: 'ASIO In 1–2', val: 80, muted: false, solo: false },
-      { id: 'yt', name: 'YouTube / PC', sub: 'Chrome', val: 65, muted: false, solo: false },
+      { id: 'yt', name: 'PC Audio', sub: 'All PC Audio', val: 65, muted: false, solo: false },
       { id: 'stream', name: 'Stream Mix', sub: 'OBS / Discord', val: 72, muted: true, solo: false },
       { id: 'master', name: 'Master', sub: 'MK3 Out 1–2', val: 80, muted: false, solo: false, master: true, limiter: true }
     ];
@@ -297,7 +302,7 @@
     const routes = [
       { name: 'Guitar In 1', sub: 'MK3 Input', daw: true, phones: false, stream: false },
       { name: 'DAW / Amp Sim', sub: 'ASIO Client', daw: null, phones: true, stream: false },
-      { name: 'YouTube / PC', sub: 'Loopback', daw: false, phones: true, stream: false }
+      { name: 'PC Audio', sub: 'All System / Cable', daw: false, phones: true, stream: false }
     ];
 
     function fmtDb(v) {
