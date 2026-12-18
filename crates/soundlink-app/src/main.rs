@@ -357,7 +357,8 @@ impl SoundLinkApp {
         let idx = ch as usize;
         let (pk_l, pk_r) = self.smoothed_peaks[idx];
 
-        let mut gain_db = linear_to_db(ctrl.gain(ch)).clamp(-60.0, 6.0);
+        let max_db = if ch == ChannelId::PcAudio { 18.0 } else { 6.0 };
+        let mut gain_db = linear_to_db(ctrl.gain(ch)).clamp(-60.0, max_db);
         let muted = ctrl.is_muted(ch);
         let solo = ctrl.is_solo(ch);
         let limiter_on = ctrl.limiter_enabled.load(Ordering::Relaxed);
@@ -400,7 +401,7 @@ impl SoundLinkApp {
 
                         // Minimal Vertical Slider
                         ui.spacing_mut().slider_width = meter_h;
-                        let slider = egui::Slider::new(&mut gain_db, -60.0..=6.0)
+                        let slider = egui::Slider::new(&mut gain_db, -60.0..=max_db)
                             .vertical()
                             .show_value(false);
                         if ui.add(slider).changed() {

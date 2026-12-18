@@ -93,7 +93,7 @@ impl ControlBlock {
         self.version.store(PROTOCOL_VERSION, Ordering::Release);
 
         self.set_gain(ChannelId::GuitarDaw, 1.0);
-        self.set_gain(ChannelId::PcAudio, 0.6); // ≈ -4.4 dB comfortable backing track level
+        self.set_gain(ChannelId::PcAudio, 1.0); // 0.0 dB default
         self.set_gain(ChannelId::StreamMix, 0.8);
         self.set_gain(ChannelId::Master, 1.0);
 
@@ -123,7 +123,7 @@ impl ControlBlock {
 
     #[inline]
     pub fn set_gain(&self, ch: ChannelId, linear: f32) {
-        let clamped = linear.clamp(0.0, 4.0);
+        let clamped = linear.clamp(0.0, 8.0);
         self.gain_bits[ch as usize].store(clamped.to_bits(), Ordering::Relaxed);
     }
 
